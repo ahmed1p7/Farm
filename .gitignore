@@ -1,0 +1,7 @@
+# Godot
+.godot/
+builds/
+ci/
+*.keystore
+*.tmp
+.DS_Store

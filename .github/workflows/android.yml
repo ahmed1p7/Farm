@@ -1,0 +1,82 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java (for keytool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Godot 4.3 stable
+        run: |
+          curl -L --fail -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --version
+
+      - name: Install export templates
+        run: |
+          curl -L --fail -o /tmp/templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          unzip -o /tmp/templates.tpz -d "$HOME/.local/share/godot/export_templates"
+          mv "$HOME/.local/share/godot/export_templates/templates" "$HOME/.local/share/godot/export_templates/4.3.stable"
+
+      - name: Prepare debug keystore
+        run: |
+          mkdir -p ci
+          keytool -genkeypair -v -keystore ci/farm.keystore -alias farm \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass farmdebug123 -keypass farmdebug123 \
+            -dname "CN=Farm, OU=Game, O=Farm, C=SA"
+          sed -i "s|__KEYSTORE_PATH__|$PWD/ci/farm.keystore|g" export_presets.cfg
+          sed -i "s|__KEYSTORE_USER__|farm|g" export_presets.cfg
+          sed -i "s|__KEYSTORE_PASS__|farmdebug123|g" export_presets.cfg
+
+      - name: Import assets
+        run: /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --import
+
+      - name: Export Android APK
+        run: |
+          mkdir -p builds
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Android" builds/Farm.apk
+
+      - name: Read game version
+        id: version
+        run: |
+          V=$(grep -oP '^config/version="\K[^"]+' project.godot)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Game version: $V"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Farm-apk
+          path: builds/Farm.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Farm v${{ steps.version.outputs.version }}
+          body: |
+            إصدار جديد من لعبة Farm
+
+            **التحميل:** نزّل ملف `Farm.apk` من الأسفل وثبّته على هاتفك.
+            عند فتح اللعبة ستتحقق تلقائيًا من وجود إصدار أحدث وستظهر لك نافذة التحديث.
+          files: builds/Farm.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
