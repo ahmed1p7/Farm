@@ -1,8 +1,12 @@
 extends Control
-## عصا التحكم الافتراضية للهاتف: تسجل نفسها في مجموعة virtual_joystick
-## ويقرأ اللاعب output و is_active منها مباشرة.
+## عصا التحكم الافتراضية: تعمل باللمس على الهاتف وبالماوس على الكمبيوتر.
+##
+## تستقبل الأحداث عبر _input مباشرة (وليس _gui_input) مع اختبار نطاق يدوي —
+## بهذا يصل كل حدث لمس مضمونًا مهما تغيّرت طبقات الواجهة أو ترتيب بنائها.
+## تسجل نفسها في مجموعة virtual_joystick ويقرأ اللاعب output/is_active.
 
 const RADIUS := 26.0
+const DEADZONE := 0.15
 
 var output := Vector2.ZERO
 var is_active := false
@@ -10,53 +14,30 @@ var is_active := false
 var _touch_index := -1
 var _center := Vector2.ZERO
 var _thumb := Vector2.ZERO
+const _grab_radius := RADIUS + 14.0
 
 
 func _ready() -> void:
 	add_to_group("virtual_joystick")
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	_center = size * 0.5
-	_thumb = _center
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_recalc()
 	resized.connect(_on_resized)
 
 
 func _on_resized() -> void:
+	_recalc()
+
+
+func _recalc() -> void:
 	_center = size * 0.5
 	_thumb = _center
 	queue_redraw()
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_touch_index = event.index
-			is_active = true
-			_update_thumb(event.position)
-		elif event.index == _touch_index:
-			_release()
-	elif event is InputEventScreenDrag:
-		if event.index == _touch_index:
-			_update_thumb(event.position)
+func _process(_delta: float) -> void:
+	# حماية: لو فُقد حدث إفلات الماوس لأي سبب نُصفّر العصا يدويًا
+	if _touch_index == -2 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_release(-2)
 
 
-func _update_thumb(pos: Vector2) -> void:
-	var v := pos - _center
-	if v.length() > RADIUS:
-		v = v.normalized() * RADIUS
-	_thumb = _center + v
-	output = v / RADIUS
-	queue_redraw()
-
-
-func _release() -> void:
-	_touch_index = -1
-	is_active = false
-	output = Vector2.ZERO
-	_thumb = _center
-	queue_redraw()
-
-
-func _draw() -> void:
-	draw_circle(_center, RADIUS + 3.0, Color(0.10, 0.11, 0.17, 0.55))
-	draw_arc(_center, RADIUS + 3.0, 0.0, TAU, 40, Color(0.58, 0.66, 0.78, 0.8), 2.0, true)
-	draw_circle(_thumb, 11.0, Color(0.92, 0.95, 0.98, 0.85))
+def _input(event: InputEvent) -> void:
