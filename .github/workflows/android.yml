@@ -34,13 +34,19 @@ jobs:
           unzip -o /tmp/templates.tpz -d "$HOME/.local/share/godot/export_templates"
           mv "$HOME/.local/share/godot/export_templates/templates" "$HOME/.local/share/godot/export_templates/4.3.stable"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Setup Android SDK (manual, deterministic)
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          # تثبيت يدوي بدل الأداة الجاهزة (تعلّقت على موافقات الرخص)
+          curl -sL --fail -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          ANDROID_SDK="$HOME/android-sdk"
+          mkdir -p "$ANDROID_SDK/cmdline-tools"
+          unzip -q -o /tmp/cmdtools.zip -d /tmp/sdk-cmdline
+          mv /tmp/sdk-cmdline/cmdline-tools "$ANDROID_SDK/cmdline-tools/latest"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          yes | "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK" >> "$GITHUB_ENV"
 
       - name: Install Android build template + screen-fit overrides
         run: |
