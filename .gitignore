@@ -1,9 +1,12 @@
 # Godot
 .godot/
 builds/
-ci/
 *.keystore
 *.tmp
 .DS_Store
 # قالب بناء أندرويد ومخرجاته — يُركَّب في CI من حزمة قوالب المحرك الرسمية
 android/
+# كل ما في ci/ مستبعد ما عدا: overrides إصلاح الشاشة + المفتاح الثابت المشفّر
+ci/*
+!ci/android-overrides/
+!ci/farm.keystore.b64
